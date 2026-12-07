@@ -49,8 +49,9 @@ final class FairingTests: XCTestCase {
             values.map { $0.y * $0.y }.reduce(0, +) / Double(values.count)
         }
         XCTAssertLessThan(variance(smoothed), variance(points))
-        XCTAssertEqual(smoothed.first?.y ?? 99, 0, accuracy: 1e-9)
-        XCTAssertEqual(smoothed.last?.y ?? 99, 0, accuracy: 1e-9)
+        // le lissage de Laplace (ouvert) préserve les extrémités
+        XCTAssertEqual(smoothed.first?.y ?? 99, 0.1, accuracy: 1e-12)
+        XCTAssertEqual(smoothed.last?.y ?? 99, -0.1, accuracy: 1e-12)
     }
 
     func testFairStationsPreservesSectionsAndSampleCount() {

@@ -42,7 +42,6 @@ final class AppModel {
         }
     }
 
-    var currentStep: Step = .capture
     var inputFolderURL: URL?
     var modelURL: URL?
     var mesh: TriangleMesh?

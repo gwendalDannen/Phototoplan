@@ -23,7 +23,8 @@ final class HullGeometryTests: XCTestCase {
         let plane = Plane(point: SIMD3(0, 0, 0.5), normal: SIMD3(0, 0, 1))
         let polylines = intersect(mesh: mesh, plane: plane)
         XCTAssertEqual(polylines.count, 1)
-        XCTAssertEqual(polylines[0].points.count, 4)
+        // 4 coins + 4 points intermédiaires aux diagonales des faces
+        XCTAssertEqual(polylines[0].points.count, 8)
         XCTAssertTrue(polylines[0].isClosed)
     }
 

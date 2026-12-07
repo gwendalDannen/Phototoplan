@@ -1,6 +1,5 @@
 import Foundation
 import HullGeometry
-import Fairing
 
 /// Export des courbes au format DXF ASCII (entités LWPOLYLINE, une couche par famille).
 public enum DXFExporter {
