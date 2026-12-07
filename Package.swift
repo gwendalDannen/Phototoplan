@@ -28,7 +28,7 @@ let package = Package(
             dependencies: ["HullGeometry", "MeshKit", "Fairing", "Capture", "Photogrammetry", "Export"]
         ),
         .testTarget(name: "HullGeometryTests", dependencies: ["HullGeometry"]),
-        .testTarget(name: "MeshKitTests", dependencies: ["MeshKit"]),
-        .testTarget(name: "FairingTests", dependencies: ["Fairing"])
+        .testTarget(name: "MeshKitTests", dependencies: ["MeshKit", "HullGeometry"]),
+        .testTarget(name: "FairingTests", dependencies: ["Fairing", "HullGeometry"])
     ]
 )
