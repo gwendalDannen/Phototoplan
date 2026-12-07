@@ -42,15 +42,63 @@ final class AppModel {
         }
     }
 
+    enum CaptureQuality: String, CaseIterable, Identifiable {
+        case medium
+        case full
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .medium: return "Rapide"
+            case .full: return "Complète"
+            }
+        }
+    }
+
     var inputFolderURL: URL?
     var modelURL: URL?
     var mesh: TriangleMesh?
     var lineSet: HullLineSet?
     var fairedStations: [HullSection]?
+    var captureQuality: CaptureQuality = .full
+    var lastExportURL: URL?
     var statusMessage = "Prêt"
     var isProcessing = false
 
     var canExport: Bool { lineSet != nil }
+
+    func isStepDone(_ step: Step) -> Bool {
+        switch step {
+        case .capture: return inputFolderURL != nil
+        case .photogrammetry: return modelURL != nil
+        case .mesh: return mesh != nil
+        case .plans: return lineSet != nil
+        case .fairing: return fairedStations != nil
+        case .exportStep: return lastExportURL != nil
+        }
+    }
+
+    func stepSubtitle(_ step: Step) -> String {
+        switch step {
+        case .capture:
+            if let folder = inputFolderURL { return folder.lastPathComponent }
+            return "Aucune source"
+        case .photogrammetry:
+            return modelURL != nil ? "Modèle reconstruit" : "En attente d'images"
+        case .mesh:
+            if let mesh { return "\(mesh.triangleCount) triangles" }
+            return "Aucun maillage"
+        case .plans:
+            guard let lineSet else { return "Aucune courbe" }
+            return "\(lineSet.stations.count) sections · \(lineSet.waterlines.count) lignes d'eau"
+        case .fairing:
+            return fairedStations != nil ? "Plan lissé" : "Non appliqué"
+        case .exportStep:
+            if let last = lastExportURL { return last.lastPathComponent }
+            return "Rien d'exporté"
+        }
+    }
 
     func loadMesh(from modelFileURL: URL) {
         do {
@@ -98,6 +146,7 @@ final class AppModel {
     func exportDXF(to url: URL) throws {
         let sections = fairedStations ?? lineSet?.stations ?? []
         try DXFExporter.write(sections: sections, to: url)
+        lastExportURL = url
         statusMessage = "DXF exporté : \(url.lastPathComponent)"
     }
 
@@ -105,6 +154,14 @@ final class AppModel {
         guard let lineSet else { return }
         let content = OffsetsTable.csv(from: lineSet)
         try content.write(to: url, atomically: true, encoding: .utf8)
+        lastExportURL = url
         statusMessage = "Tableau de cotes exporté : \(url.lastPathComponent)"
+    }
+
+    func exportOBJ(to url: URL) throws {
+        guard let mesh else { return }
+        try mesh.writeOBJ(to: url)
+        lastExportURL = url
+        statusMessage = "Maillage exporté : \(url.lastPathComponent)"
     }
 }

@@ -21,13 +21,16 @@ struct MeshPreviewView: View {
     }
 }
 
-/// Dessin 2D des courbes navales, auto-ajusté à la vue.
+/// Dessin 2D des courbes navales, auto-ajusté à la vue, avec courbes de
+/// référence en surimpression (comparaison avant/après lissage).
 struct PlanCanvasView: View {
     let sections: [HullSection]
+    var overlaySections: [HullSection] = []
+    var overlayColor: Color = .gray
 
     var body: some View {
         Canvas { context, size in
-            let allPoints = sections.flatMap { $0.points }
+            let allPoints = (sections + overlaySections).flatMap { $0.points }
             guard !allPoints.isEmpty else { return }
 
             let minX = allPoints.map { $0.x }.min() ?? 0
@@ -49,6 +52,20 @@ struct PlanCanvasView: View {
                 )
             }
 
+            for section in overlaySections {
+                var points = section.points
+                if section.isClosed, let first = section.points.first {
+                    points.append(first)
+                }
+                guard let first = points.first else { continue }
+                var path = Path()
+                path.move(to: transform(first))
+                for point in points.dropFirst() {
+                    path.addLine(to: transform(point))
+                }
+                context.stroke(path, with: .color(overlayColor), lineWidth: 1)
+            }
+
             for section in sections {
                 var points = section.points
                 if section.isClosed, let first = section.points.first {
@@ -60,12 +77,12 @@ struct PlanCanvasView: View {
                 for point in points.dropFirst() {
                     path.addLine(to: transform(point))
                 }
-                context.stroke(path, with: .color(color(for: section.kind)), lineWidth: 1.5)
+                context.stroke(path, with: .color(Self.color(for: section.kind)), lineWidth: 1.5)
             }
         }
     }
 
-    private func color(for kind: HullSection.Kind) -> Color {
+    static func color(for kind: HullSection.Kind) -> Color {
         switch kind {
         case .station: return .blue
         case .waterline: return .teal

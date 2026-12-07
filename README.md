@@ -55,7 +55,8 @@ Pour obtenir un vrai bundle `.app` (icône, Info.plist, distribution), ouvrez `P
 - ✅ Nettoyage mesh : composantes connexes + débruitage bilatéral + bouchage de trous
 - ✅ Extraction des courbes navales par intersection mesh/plan
 - ✅ Lissage multi-sections (base commune + lissage le long des stations)
-- ✅ Exports DXF et CSV
+- ✅ Exports DXF, CSV et OBJ
+- ✅ UI complète : sidebar avec avancement par étape, aperçu 3D du maillage (RealityView + MeshResource dynamique), plans 2D avec zoom/pan et légende, comparaison avant/après lissage, sélecteur de qualité photogrammétrie
 - ⏳ À venir : découpe interactive du mesh, PDF à l'échelle 1:1, développement de tôle, validation manuelle du repère naval (étrave/tableau arrière)
 
 ## Notes de conception

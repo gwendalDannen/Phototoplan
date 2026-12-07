@@ -93,9 +93,18 @@ struct PhotogrammetryStepView: View {
                 }
             }
 
-            Button("Lancer la photogrammétrie") { start() }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.inputFolderURL == nil || model.isProcessing)
+            HStack {
+                Picker("Qualité", selection: $model.captureQuality) {
+                    ForEach(AppModel.CaptureQuality.allCases) { quality in
+                        Text(quality.title).tag(quality)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 280)
+                Button("Lancer la photogrammétrie") { start() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.inputFolderURL == nil || model.isProcessing)
+            }
 
             if model.isProcessing {
                 ProgressView(value: progress)
@@ -125,7 +134,14 @@ struct PhotogrammetryStepView: View {
             let service = ObjectCaptureService()
             let outputDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("PhototoplanOutput", isDirectory: true)
-            let stream = await service.run(input: input, outputDirectory: outputDirectory)
+            let configuration = ObjectCaptureConfiguration(
+                quality: model.captureQuality == .full ? .full : .medium
+            )
+            let stream = await service.run(
+                input: input,
+                outputDirectory: outputDirectory,
+                configuration: configuration
+            )
             for await event in stream {
                 switch event.kind {
                 case .progress(let fraction):
@@ -175,7 +191,12 @@ struct MeshStepView: View {
                 )
                 .foregroundStyle(.green)
             }
-            Spacer()
+            if let mesh = model.mesh {
+                TriangleMeshPreviewView(mesh: mesh)
+                    .frame(maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
             StatusFooterView(model: model)
         }
         .padding()
@@ -185,6 +206,10 @@ struct MeshStepView: View {
 struct PlansStepView: View {
     let model: AppModel
     @State private var selectedKind: HullSection.Kind = .station
+    @State private var zoom: CGFloat = 1
+    @State private var panOffset: CGSize = .zero
+    @GestureState private var pinchScale: CGFloat = 1
+    @GestureState private var dragDelta: CGSize = .zero
 
     private var sections: [HullSection] {
         guard let lineSet = model.lineSet else { return [] }
@@ -211,11 +236,60 @@ struct PlansStepView: View {
                 Spacer()
             } else {
                 PlanCanvasView(sections: sections)
+                    .scaleEffect(zoom * pinchScale)
+                    .offset(
+                        x: panOffset.width + dragDelta.width,
+                        y: panOffset.height + dragDelta.height
+                    )
+                    .gesture(
+                        MagnifyGesture()
+                            .updating($pinchScale) { value, state, _ in state = value.magnification }
+                            .onEnded { value in
+                                zoom = min(8, max(0.5, zoom * value.magnification))
+                            }
+                    )
+                    .simultaneousGesture(
+                        DragGesture()
+                            .updating($dragDelta) { value, state, _ in state = value.translation }
+                            .onEnded { value in
+                                panOffset = CGSize(
+                                    width: panOffset.width + value.translation.width,
+                                    height: panOffset.height + value.translation.height
+                                )
+                            }
+                    )
                     .frame(maxHeight: .infinity)
+                HStack {
+                    legend
+                    Spacer()
+                    Button { zoom = min(8, zoom * 1.25) } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    Button { zoom = max(0.5, zoom / 1.25) } label: {
+                        Image(systemName: "minus.magnifyingglass")
+                    }
+                    Button("Réinitialiser la vue") {
+                        zoom = 1
+                        panOffset = .zero
+                    }
+                }
             }
             StatusFooterView(model: model)
         }
         .padding()
+    }
+
+    private var legend: some View {
+        HStack(spacing: 16) {
+            ForEach(HullSection.Kind.allCases) { kind in
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(PlanCanvasView.color(for: kind))
+                        .frame(width: 8, height: 8)
+                    Text(kind.title).font(.caption)
+                }
+            }
+        }
     }
 }
 
@@ -247,8 +321,14 @@ struct FairingStepView: View {
             }
             .disabled((model.lineSet?.stations.isEmpty ?? true) || model.isProcessing)
             if let faired = model.fairedStations, !faired.isEmpty {
-                PlanCanvasView(sections: faired)
-                    .frame(maxHeight: .infinity)
+                PlanCanvasView(
+                    sections: faired,
+                    overlaySections: model.lineSet?.stations ?? []
+                )
+                .frame(maxHeight: .infinity)
+                Text("Gris : sections d'origine · Bleu : après lissage")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Spacer()
             }
@@ -279,6 +359,17 @@ struct ExportStepView: View {
                     }
                 }
                 .disabled(!model.canExport)
+                Button("Exporter le maillage (OBJ)…") {
+                    if let url = SavePanelHelper.run(nameExtension: "obj") {
+                        try? model.exportOBJ(to: url)
+                    }
+                }
+                .disabled(model.mesh == nil)
+            }
+            if let last = model.lastExportURL {
+                Label("Dernier export : \(last.lastPathComponent)", systemImage: "tray.full")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             StatusFooterView(model: model)
