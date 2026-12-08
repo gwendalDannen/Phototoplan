@@ -116,7 +116,13 @@ public actor ObjectCaptureService {
                             )
                         case .requestError(_, let error):
                             continuation.yield(
-                                ObjectCaptureEvent(kind: .failed("Session : \(error)"))
+                                ObjectCaptureEvent(
+                                    kind: .failed(
+                                        "Session : \(error). Cette erreur survient souvent "
+                                            + "par manque de mémoire (essayez une qualité Brouillon ou Réduite) "
+                                            + "ou avec trop peu d'images exploitables (\(imageCount) images fournies)."
+                                    )
+                                )
                             )
                         case .processingComplete:
                             continuation.yield(ObjectCaptureEvent(kind: .finished, message: "Traitement terminé"))

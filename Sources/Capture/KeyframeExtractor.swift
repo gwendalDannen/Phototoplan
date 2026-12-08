@@ -68,7 +68,7 @@ public enum KeyframeExtractor {
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 640, height: 640)
+        generator.maximumSize = CGSize(width: 1920, height: 1920)
 
         var accepted: [URL] = []
         var previousSignature: [Double]?
