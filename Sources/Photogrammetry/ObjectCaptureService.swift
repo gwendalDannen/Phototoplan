@@ -52,27 +52,25 @@ public actor ObjectCaptureService {
                 do {
                     try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-                    var sessionConfiguration = PhotogrammetrySession.Configuration()
-                    sessionConfiguration.quality = configuration.quality == .full ? .full : .medium
+                    let sessionConfiguration = PhotogrammetrySession.Configuration()
+                    let detail: PhotogrammetrySession.Request.Detail =
+                        configuration.quality == .full ? .full : .medium
 
                     let session = try PhotogrammetrySession(input: input, configuration: sessionConfiguration)
-                    try session.requestOutputs([.model])
+                    let destination = outputDirectory.appendingPathComponent(configuration.outputFilename)
+                    try session.requestOutputs([
+                        .modelFile(url: destination, detail: detail, geometry: nil)
+                    ])
                     try session.process()
 
-                    for await output in session.outputs {
+                    for try await output in session.outputs {
                         switch output {
                         case .requestComplete(_, let result):
                             switch result {
-                            case .success(let value):
-                                if case .model(let modelURL) = value {
-                                    let destination = outputDirectory
-                                        .appendingPathComponent(configuration.outputFilename)
-                                    try? FileManager.default.removeItem(at: destination)
-                                    try FileManager.default.copyItem(at: modelURL, to: destination)
-                                    continuation.yield(
-                                        ObjectCaptureEvent(kind: .completedModel(destination), message: "Modèle reconstruit")
-                                    )
-                                }
+                            case .success:
+                                continuation.yield(
+                                    ObjectCaptureEvent(kind: .completedModel(destination), message: "Modèle reconstruit")
+                                )
                             case .failure(let error):
                                 continuation.yield(
                                     ObjectCaptureEvent(kind: .failed(error.localizedDescription))

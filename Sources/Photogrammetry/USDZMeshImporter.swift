@@ -11,36 +11,57 @@ public enum USDZMeshImporter {
 
         for objectIndex in 0..<asset.count {
             guard let mesh = asset.object(at: objectIndex) as? MDLMesh else { continue }
-            guard let vertexBuffer = mesh.vertexBuffers.first else { continue }
 
             let descriptor = mesh.vertexDescriptor
             guard let positionAttribute = descriptor.attributes
                 .compactMap({ $0 as? MDLVertexAttribute })
                 .first(where: { $0.name == MDLVertexAttributePosition }),
                   positionAttribute.format == .float3,
+                  positionAttribute.bufferIndex < mesh.vertexBuffers.count,
+                  let vertexBuffer = mesh.vertexBuffers[positionAttribute.bufferIndex] as? MDLMeshBufferData,
                   let layout = descriptor.layouts[positionAttribute.bufferIndex] as? MDLVertexBufferLayout
             else { continue }
 
             let stride = Int(layout.stride)
             let offset = positionAttribute.offset
-            let base = vertexBuffer.contents()
             let baseIndex = UInt32(positions.count)
+            let vertexData = vertexBuffer.data
+            let vertexCount = mesh.vertexCount
 
-            for i in 0..<mesh.vertexCount {
-                let point = base.load(fromByteOffset: offset + i * stride, as: SIMD3<Float>.self)
-                positions.append(point)
+            let bufferPositions = vertexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> [SIMD3<Float>] in
+                var result: [SIMD3<Float>] = []
+                result.reserveCapacity(vertexCount)
+                for i in 0..<vertexCount {
+                    let point = raw.loadUnaligned(fromByteOffset: offset + i * stride, as: SIMD3<Float>.self)
+                    result.append(point)
+                }
+                return result
             }
+            positions.append(contentsOf: bufferPositions)
 
-            for case let submesh as MDLSubmesh in mesh.submeshes {
+            for case let submesh as MDLSubmesh in (mesh.submeshes ?? []) {
                 let indexCount = submesh.indexCount
-                let contents = submesh.indexBuffer.contents()
+                guard let indexBuffer = submesh.indexBuffer as? MDLMeshBufferData else { continue }
+                let indexData = indexBuffer.data
                 switch submesh.indexType {
                 case .uInt32:
-                    let indices = contents.bindMemory(to: UInt32.self, capacity: indexCount)
-                    appendTriangles(from: indices, count: indexCount, offset: baseIndex, into: &triangles)
+                    indexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                        appendTriangles(
+                            from: raw.assumingMemoryBound(to: UInt32.self),
+                            count: indexCount,
+                            offset: baseIndex,
+                            into: &triangles
+                        )
+                    }
                 case .uInt16:
-                    let indices = contents.bindMemory(to: UInt16.self, capacity: indexCount)
-                    appendTriangles(from: indices, count: indexCount, offset: baseIndex, into: &triangles)
+                    indexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                        appendTriangles(
+                            from: raw.assumingMemoryBound(to: UInt16.self),
+                            count: indexCount,
+                            offset: baseIndex,
+                            into: &triangles
+                        )
+                    }
                 @unknown default:
                     break
                 }
