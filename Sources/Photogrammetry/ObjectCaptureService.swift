@@ -3,6 +3,8 @@ import RealityKit
 
 public struct ObjectCaptureConfiguration: Sendable {
     public enum Quality: String, Sendable {
+        case preview
+        case reduced
         case medium
         case full
     }
@@ -85,8 +87,13 @@ public actor ObjectCaptureService {
                     }
 
                     let sessionConfiguration = PhotogrammetrySession.Configuration()
-                    let detail: PhotogrammetrySession.Request.Detail =
-                        configuration.quality == .full ? .full : .medium
+                    let detail: PhotogrammetrySession.Request.Detail
+                    switch configuration.quality {
+                    case .preview: detail = .preview
+                    case .reduced: detail = .reduced
+                    case .medium: detail = .medium
+                    case .full: detail = .full
+                    }
 
                     let session = try PhotogrammetrySession(input: input, configuration: sessionConfiguration)
                     let destination = outputDirectory.appendingPathComponent(configuration.outputFilename)

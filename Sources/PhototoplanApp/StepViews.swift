@@ -9,7 +9,41 @@ import Photogrammetry
 struct CaptureStepView: View {
     @Bindable var model: AppModel
     @State private var showVideoPicker = false
+    @State private var showPhotoPicker = false
+    @State private var pendingVideoURL: URL?
+    @State private var frameRate: FrameRateOption = .automatic
+    @State private var maxFrameCount = 240
     @State private var extractedCount: Int?
+
+    enum FrameRateOption: String, CaseIterable, Identifiable {
+        case automatic
+        case half
+        case one
+        case two
+        case four
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .automatic: return "Automatique"
+            case .half: return "0,5 im/s"
+            case .one: return "1 im/s"
+            case .two: return "2 im/s"
+            case .four: return "4 im/s"
+            }
+        }
+
+        var framesPerSecond: Double? {
+            switch self {
+            case .automatic: return nil
+            case .half: return 0.5
+            case .one: return 1
+            case .two: return 2
+            case .four: return 4
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -26,16 +60,52 @@ struct CaptureStepView: View {
             HStack {
                 Button("Importer une vidéo…") { showVideoPicker = true }
                     .disabled(model.isProcessing)
+                Button("Importer un dossier de photos…") { showPhotoPicker = true }
+                    .disabled(model.isProcessing)
                 if let folder = model.inputFolderURL {
                     Label(folder.lastPathComponent, systemImage: "folder")
                 }
+            }
+
+            if let video = pendingVideoURL {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Vidéo : \(video.lastPathComponent)", systemImage: "film")
+                    HStack {
+                        Picker("Images par seconde", selection: $frameRate) {
+                            ForEach(FrameRateOption.allCases) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .frame(maxWidth: 300)
+                        Stepper(
+                            "Maximum : \(maxFrameCount) images",
+                            value: $maxFrameCount,
+                            in: 20...600,
+                            step: 20
+                        )
+                    }
+                    Text(
+                        frameRate == .automatic
+                            ? "Extraction automatique des images les plus nettes et variées."
+                            : "Une image toutes les \(String(format: "%g", 1 / (frameRate.framesPerSecond ?? 1))) s le long de la vidéo."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    Button("Extraire les images clés") {
+                        extractKeyframes(from: video)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isProcessing)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.4)))
             }
 
             if model.isProcessing {
                 ProgressView("Extraction des images clés…")
             }
             if let count = extractedCount {
-                Label("\(count) images clés extraites", systemImage: "checkmark.circle")
+                Label("\(count) images prêtes pour la photogrammétrie", systemImage: "checkmark.circle")
                     .foregroundStyle(.green)
             }
 
@@ -45,20 +115,48 @@ struct CaptureStepView: View {
         .padding()
         .fileImporter(isPresented: $showVideoPicker, allowedContentTypes: [.movie]) { result in
             if case .success(let url) = result {
-                extractKeyframes(from: url)
+                pendingVideoURL = url
+            }
+        }
+        .fileImporter(isPresented: $showPhotoPicker, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                importPhotoFolder(url)
             }
         }
     }
 
+    private func importPhotoFolder(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let imageExtensions = ["jpg", "jpeg", "png", "heic", "heif", "tiff"]
+        let count = (try? FileManager.default.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: nil
+        ))?.filter { imageExtensions.contains($0.pathExtension.lowercased()) }.count ?? 0
+        pendingVideoURL = nil
+        model.inputFolderURL = url
+        extractedCount = count
+        model.statusMessage = "Dossier de photos sélectionné : \(count) images"
+    }
+
     private func extractKeyframes(from url: URL) {
         model.isProcessing = true
+        let options = KeyframeExtractor.Options(
+            targetFrameCount: maxFrameCount,
+            framesPerSecond: frameRate.framesPerSecond
+        )
         Task { @MainActor in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 let outputDirectory = FileManager.default.temporaryDirectory
                     .appendingPathComponent("PhototoplanFrames", isDirectory: true)
-                let urls = try await KeyframeExtractor.extract(from: url, outputDirectory: outputDirectory)
+                try? FileManager.default.removeItem(at: outputDirectory)
+                let urls = try await KeyframeExtractor.extract(
+                    from: url,
+                    outputDirectory: outputDirectory,
+                    options: options
+                )
                 model.inputFolderURL = outputDirectory
                 extractedCount = urls.count
                 model.statusMessage = "\(urls.count) images clés extraites"
@@ -100,7 +198,7 @@ struct PhotogrammetryStepView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
+                .frame(maxWidth: 360)
                 Button("Lancer la photogrammétrie") { start() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.inputFolderURL == nil || model.isProcessing)
@@ -137,7 +235,7 @@ struct PhotogrammetryStepView: View {
             let outputDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("PhototoplanOutput", isDirectory: true)
             let configuration = ObjectCaptureConfiguration(
-                quality: model.captureQuality == .full ? .full : .medium
+                quality: model.captureQuality.objectCaptureQuality
             )
             let stream = await service.run(
                 input: input,
@@ -346,8 +444,11 @@ struct ExportStepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Export").font(.title2).bold()
-            Text("Le DXF s'ouvre dans tout logiciel de CAO ; le CSV contient le tableau de cotes.")
-                .foregroundStyle(.secondary)
+            Text(
+                "Le DXF s'ouvre dans toute CAO, Rhino inclus ; le CSV contient le tableau de cotes. "
+                    + "Rhino importe aussi directement le maillage OBJ (Fichier > Importer)."
+            )
+            .foregroundStyle(.secondary)
             HStack {
                 Button("Exporter en DXF…") {
                     if let url = SavePanelHelper.run(nameExtension: "dxf") {
@@ -367,6 +468,18 @@ struct ExportStepView: View {
                     }
                 }
                 .disabled(model.mesh == nil)
+            }
+            Divider()
+            HStack {
+                Button("Enregistrer le projet…") {
+                    if let url = OpenPanelHelper.directory() {
+                        model.saveProject(to: url)
+                    }
+                }
+                .disabled(model.inputFolderURL == nil && model.mesh == nil)
+                Text("Images, modèle USDZ, maillage OBJ, plans DXF, cotes CSV et métadonnées dans un dossier.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if let last = model.lastExportURL {
                 Label("Dernier export : \(last.lastPathComponent)", systemImage: "tray.full")
@@ -400,6 +513,17 @@ enum SavePanelHelper {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: nameExtension) ?? .data]
         panel.nameFieldStringValue = "phototoplan"
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+enum OpenPanelHelper {
+    static func directory() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Enregistrer le projet"
         return panel.runModal() == .OK ? panel.url : nil
     }
 }

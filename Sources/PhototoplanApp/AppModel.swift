@@ -43,6 +43,8 @@ final class AppModel {
     }
 
     enum CaptureQuality: String, CaseIterable, Identifiable {
+        case preview
+        case reduced
         case medium
         case full
 
@@ -50,8 +52,19 @@ final class AppModel {
 
         var title: String {
             switch self {
-            case .medium: return "Rapide"
+            case .preview: return "Brouillon"
+            case .reduced: return "Réduite"
+            case .medium: return "Standard"
             case .full: return "Complète"
+            }
+        }
+
+        var objectCaptureQuality: ObjectCaptureConfiguration.Quality {
+            switch self {
+            case .preview: return .preview
+            case .reduced: return .reduced
+            case .medium: return .medium
+            case .full: return .full
             }
         }
     }
@@ -163,5 +176,105 @@ final class AppModel {
         try mesh.writeOBJ(to: url)
         lastExportURL = url
         statusMessage = "Maillage exporté : \(url.lastPathComponent)"
+    }
+
+    func saveProject(to directory: URL) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+            var imageCount = 0
+            if let input = inputFolderURL {
+                let scoped = input.startAccessingSecurityScopedResource()
+                defer { if scoped { input.stopAccessingSecurityScopedResource() } }
+                let imagesDirectory = directory.appendingPathComponent("images", isDirectory: true)
+                try FileManager.default.createDirectory(at: imagesDirectory, withIntermediateDirectories: true)
+                let imageExtensions = ["jpg", "jpeg", "png", "heic", "heif", "tiff"]
+                let items = (try? FileManager.default.contentsOfDirectory(
+                    at: input,
+                    includingPropertiesForKeys: nil
+                )) ?? []
+                for item in items {
+                    let destination = imagesDirectory.appendingPathComponent(item.lastPathComponent)
+                    try? FileManager.default.removeItem(at: destination)
+                    try FileManager.default.copyItem(at: item, to: destination)
+                    if imageExtensions.contains(item.pathExtension.lowercased()) {
+                        imageCount += 1
+                    }
+                }
+            }
+
+            if let modelURL {
+                let destination = directory.appendingPathComponent("modele.usdz")
+                try? FileManager.default.removeItem(at: destination)
+                try FileManager.default.copyItem(at: modelURL, to: destination)
+            }
+
+            if let mesh {
+                try mesh.writeOBJ(to: directory.appendingPathComponent("maillage.obj"))
+            }
+
+            if let sections = fairedStations ?? lineSet?.stations, !sections.isEmpty {
+                try DXFExporter.write(sections: sections, to: directory.appendingPathComponent("plans.dxf"))
+            }
+
+            if let lineSet {
+                try OffsetsTable.csv(from: lineSet).write(
+                    to: directory.appendingPathComponent("cotes.csv"),
+                    atomically: true,
+                    encoding: .utf8
+                )
+            }
+
+            let metadata = ProjectMetadata(
+                createdAt: Date(),
+                captureQuality: captureQuality.title,
+                imageCount: imageCount,
+                triangleCount: mesh?.triangleCount,
+                stationCount: lineSet?.stations.count,
+                waterlineCount: lineSet?.waterlines.count,
+                buttockCount: lineSet?.buttocks.count,
+                fairedSectionCount: fairedStations?.count
+            )
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(metadata)
+            try data.write(to: directory.appendingPathComponent("projet.json"))
+
+            let readme = """
+                Phototoplan — Dossier de projet
+
+                Contenu :
+                - images/ : photos ou images clés utilisées pour la photogrammétrie
+                - modele.usdz : modèle 3D reconstruit par Object Capture
+                - maillage.obj : maillage nettoyé (importable dans Rhino, Blender…)
+                - plans.dxf : courbes navales (sections, lignes d'eau) — ouvrable dans toute CAO
+                - cotes.csv : tableau de cotes
+                - projet.json : métadonnées du projet
+
+                Qualité de reconstruction : \(captureQuality.title)
+                """
+            try readme.write(
+                to: directory.appendingPathComponent("LISEZMOI.txt"),
+                atomically: true,
+                encoding: .utf8
+            )
+
+            lastExportURL = directory
+            statusMessage = "Projet enregistré : \(directory.lastPathComponent) (\(imageCount) images)"
+        } catch {
+            statusMessage = "Échec de l'enregistrement du projet : \(error.localizedDescription)"
+        }
+    }
+
+    private struct ProjectMetadata: Encodable {
+        var createdAt: Date
+        var captureQuality: String
+        var imageCount: Int
+        var triangleCount: Int?
+        var stationCount: Int?
+        var waterlineCount: Int?
+        var buttockCount: Int?
+        var fairedSectionCount: Int?
     }
 }

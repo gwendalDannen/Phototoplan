@@ -20,17 +20,20 @@ public enum KeyframeError: LocalizedError {
 public enum KeyframeExtractor {
     public struct Options: Sendable {
         public var targetFrameCount: Int
+        public var framesPerSecond: Double?
         public var candidateMultiplier: Int
         public var sharpnessThreshold: Double
         public var similarityThreshold: Double
 
         public init(
-            targetFrameCount: Int = 120,
+            targetFrameCount: Int = 240,
+            framesPerSecond: Double? = nil,
             candidateMultiplier: Int = 3,
             sharpnessThreshold: Double = 25,
             similarityThreshold: Double = 8
         ) {
             self.targetFrameCount = targetFrameCount
+            self.framesPerSecond = framesPerSecond
             self.candidateMultiplier = candidateMultiplier
             self.sharpnessThreshold = sharpnessThreshold
             self.similarityThreshold = similarityThreshold
@@ -52,7 +55,19 @@ public enum KeyframeExtractor {
 
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-        let candidateCount = options.targetFrameCount * options.candidateMultiplier
+        let sampleTimes: [Double]
+        if let fps = options.framesPerSecond, fps > 0 {
+            let interval = 1.0 / fps
+            let count = max(1, min(
+                Int((totalSeconds / interval).rounded(.down)) + 1,
+                options.targetFrameCount * options.candidateMultiplier
+            ))
+            sampleTimes = (0..<count).map { Double($0) * interval }
+        } else {
+            let candidateCount = options.targetFrameCount * options.candidateMultiplier
+            sampleTimes = (0..<candidateCount).map { totalSeconds * Double($0) / Double(candidateCount) }
+        }
+
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 640, height: 640)
@@ -60,9 +75,8 @@ public enum KeyframeExtractor {
         var accepted: [URL] = []
         var previousSignature: [Double]?
 
-        for index in 0..<candidateCount {
+        for seconds in sampleTimes {
             if Task.isCancelled { break }
-            let seconds = totalSeconds * Double(index) / Double(candidateCount)
             let time = CMTime(seconds: seconds, preferredTimescale: 600)
             guard let (image, _) = try? await generator.image(at: time) else { continue }
 

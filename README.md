@@ -51,11 +51,12 @@ Pour obtenir un vrai bundle `.app` (icône, Info.plist, distribution), ouvrez `P
 ## État actuel (squelette fonctionnel)
 
 - ✅ Pipeline complet câblé de bout en bout
-- ✅ Photogrammétrie via `PhotogrammetrySession` (dossier d'images ou vidéo)
+- ✅ Photogrammétrie via `PhotogrammetrySession` (photos importées ou images clés de vidéo) avec 4 niveaux de précision : Brouillon, Réduite, Standard, Complète
+- ✅ Extraction d'images clés paramétrable : cadence (automatique ou 0,5–4 images/seconde) et nombre maximum d'images (20–600, 240 par défaut)
 - ✅ Nettoyage mesh : composantes connexes + débruitage bilatéral + bouchage de trous
 - ✅ Extraction des courbes navales par intersection mesh/plan
 - ✅ Lissage multi-sections (base commune + lissage le long des stations)
-- ✅ Exports DXF, CSV et OBJ
+- ✅ Exports DXF, CSV et OBJ + enregistrement du dossier de projet complet (images, USDZ, OBJ, DXF, CSV, métadonnées JSON)
 - ✅ UI complète : sidebar avec avancement par étape, aperçu 3D du maillage (RealityView + MeshResource dynamique), plans 2D avec zoom/pan et légende, comparaison avant/après lissage, sélecteur de qualité photogrammétrie
 - ⏳ À venir : découpe interactive du mesh, PDF à l'échelle 1:1, développement de tôle, validation manuelle du repère naval (étrave/tableau arrière)
 
