@@ -77,7 +77,7 @@ public enum MeshError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unsupportedFormat: return "Format de fichier non pris en charge."
-        case .emptyMesh: return "Le maillage est vide."
+        case .emptyMesh: return "aucun triangle exploitable dans le modèle."
         }
     }
 }
