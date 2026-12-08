@@ -64,6 +64,8 @@ public enum USDZMeshImporter {
                     }
                 case .invalid, .uInt8:
                     break
+                @unknown default:
+                    break
                 }
             }
         }

@@ -65,14 +65,9 @@ public actor ObjectCaptureService {
                     for try await output in session.outputs {
                         switch output {
                         case .requestComplete(_, let result):
-                            switch result {
-                            case .success:
+                            if case .modelFile = result {
                                 continuation.yield(
                                     ObjectCaptureEvent(kind: .completedModel(destination), message: "Modèle reconstruit")
-                                )
-                            case .failure(let error):
-                                continuation.yield(
-                                    ObjectCaptureEvent(kind: .failed(error.localizedDescription))
                                 )
                             }
                         case .requestError(_, let error):
