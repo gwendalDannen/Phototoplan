@@ -131,6 +131,8 @@ struct PhotogrammetryStepView: View {
         guard let input = model.inputFolderURL else { return }
         model.isProcessing = true
         runTask = Task { @MainActor in
+            let scoped = input.startAccessingSecurityScopedResource()
+            defer { if scoped { input.stopAccessingSecurityScopedResource() } }
             let service = ObjectCaptureService()
             let outputDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("PhototoplanOutput", isDirectory: true)

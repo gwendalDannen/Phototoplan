@@ -52,6 +52,38 @@ public actor ObjectCaptureService {
                 do {
                     try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
+                    guard PhotogrammetrySession.isSupported else {
+                        continuation.yield(
+                            ObjectCaptureEvent(
+                                kind: .failed(
+                                    "Object Capture n'est pas disponible sur ce Mac : "
+                                        + "puce Apple Silicon requise (ou GPU AMD 4 Go + 16 Go de RAM)."
+                                ),
+                                message: "Machine non prise en charge"
+                            )
+                        )
+                        continuation.finish()
+                        return
+                    }
+
+                    let imageExtensions = ["jpg", "jpeg", "png", "heic", "heif", "tiff"]
+                    let imageCount = (try? FileManager.default.contentsOfDirectory(
+                        at: input,
+                        includingPropertiesForKeys: nil
+                    ))?.filter { imageExtensions.contains($0.pathExtension.lowercased()) }.count ?? 0
+                    guard imageCount > 0 else {
+                        continuation.yield(
+                            ObjectCaptureEvent(
+                                kind: .failed(
+                                    "Le dossier sélectionné ne contient aucune image exploitable "
+                                        + "(JPG, PNG, HEIC, TIFF)."
+                                )
+                            )
+                        )
+                        continuation.finish()
+                        return
+                    }
+
                     let sessionConfiguration = PhotogrammetrySession.Configuration()
                     let detail: PhotogrammetrySession.Request.Detail =
                         configuration.quality == .full ? .full : .medium
@@ -70,9 +102,13 @@ public actor ObjectCaptureService {
                                     ObjectCaptureEvent(kind: .completedModel(destination), message: "Modèle reconstruit")
                                 )
                             }
+                        case .requestProgress(_, let fraction):
+                            continuation.yield(
+                                ObjectCaptureEvent(kind: .progress(Double(fraction)))
+                            )
                         case .requestError(_, let error):
                             continuation.yield(
-                                ObjectCaptureEvent(kind: .failed(error.localizedDescription))
+                                ObjectCaptureEvent(kind: .failed("Session : \(error)"))
                             )
                         case .processingComplete:
                             continuation.yield(ObjectCaptureEvent(kind: .finished, message: "Traitement terminé"))
@@ -82,7 +118,7 @@ public actor ObjectCaptureService {
                         }
                     }
                 } catch {
-                    continuation.yield(ObjectCaptureEvent(kind: .failed(error.localizedDescription)))
+                    continuation.yield(ObjectCaptureEvent(kind: .failed("Initialisation : \(error)")))
                     continuation.finish()
                 }
             }
