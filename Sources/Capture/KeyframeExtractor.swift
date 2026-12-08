@@ -72,6 +72,7 @@ public enum KeyframeExtractor {
 
         var accepted: [URL] = []
         var previousSignature: [Double]?
+        let similarityThreshold = options.framesPerSecond == nil ? options.similarityThreshold : 0
 
         for seconds in sampleTimes {
             if Task.isCancelled { break }
@@ -82,7 +83,7 @@ public enum KeyframeExtractor {
             let sharpness = laplacianVariance(signature)
             guard sharpness >= options.sharpnessThreshold else { continue }
             if let previous = previousSignature,
-               meanAbsoluteDifference(signature, previous) < options.similarityThreshold {
+               meanAbsoluteDifference(signature, previous) < similarityThreshold {
                 continue
             }
 

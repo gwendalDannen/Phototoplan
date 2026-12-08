@@ -11,11 +11,6 @@ struct CaptureStepView: View {
     @State private var showVideoPicker = false
     @State private var showPhotoPicker = false
     @State private var showImageFilesPicker = false
-    @State private var pendingVideoURL: URL?
-    @State private var automaticFrameRate = true
-    @State private var framesPerSecond = 2.0
-    @State private var maxFrameCount = 240
-    @State private var extractedCount: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -37,33 +32,39 @@ struct CaptureStepView: View {
                 Button("Importer des images…") { showImageFilesPicker = true }
                     .disabled(model.isProcessing)
                 if let folder = model.inputFolderURL {
-                    Label(folder.lastPathComponent, systemImage: "folder")
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([folder])
+                    } label: {
+                        Label(folder.lastPathComponent, systemImage: "folder")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ouvrir dans le Finder")
                 }
             }
 
-            if let video = pendingVideoURL {
+            if let video = model.pendingVideoURL {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Vidéo : \(video.lastPathComponent)", systemImage: "film")
-                    Toggle("Cadence automatique", isOn: $automaticFrameRate)
-                    if automaticFrameRate {
+                    Toggle("Cadence automatique", isOn: $model.automaticFrameRate)
+                    if model.automaticFrameRate {
                         Text("Extraction automatique des images les plus nettes et variées.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
                         HStack {
                             Text("Images par seconde :")
-                            Slider(value: $framesPerSecond, in: 0.1...10, step: 0.1)
-                            Text("\(String(format: "%.1f", framesPerSecond)) im/s")
+                            Slider(value: $model.framesPerSecond, in: 0.1...10, step: 0.1)
+                            Text("\(String(format: "%.1f", model.framesPerSecond)) im/s")
                                 .monospacedDigit()
                                 .frame(width: 70, alignment: .trailing)
                         }
-                        Text("Une image toutes les \(String(format: "%g", 1 / framesPerSecond)) s le long de la vidéo.")
+                        Text("Une image toutes les \(String(format: "%g", 1 / model.framesPerSecond)) s le long de la vidéo.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Stepper(
-                        "Maximum : \(maxFrameCount) images",
-                        value: $maxFrameCount,
+                        "Maximum : \(model.maxFrameCount) images",
+                        value: $model.maxFrameCount,
                         in: 20...600,
                         step: 20
                     )
@@ -80,7 +81,7 @@ struct CaptureStepView: View {
             if model.isProcessing {
                 ProgressView("Extraction des images clés…")
             }
-            if let count = extractedCount {
+            if let count = model.extractedCount {
                 HStack {
                     Label("\(count) images prêtes pour la photogrammétrie", systemImage: "checkmark.circle")
                         .foregroundStyle(.green)
@@ -99,7 +100,7 @@ struct CaptureStepView: View {
         .padding()
         .fileImporter(isPresented: $showVideoPicker, allowedContentTypes: [.movie]) { result in
             if case .success(let url) = result {
-                pendingVideoURL = url
+                model.pendingVideoURL = url
             }
         }
         .fileImporter(isPresented: $showPhotoPicker, allowedContentTypes: [.folder]) { result in
@@ -126,9 +127,9 @@ struct CaptureStepView: View {
             at: url,
             includingPropertiesForKeys: nil
         ))?.filter { imageExtensions.contains($0.pathExtension.lowercased()) }.count ?? 0
-        pendingVideoURL = nil
+        model.pendingVideoURL = nil
         model.inputFolderURL = url
-        extractedCount = count
+        model.extractedCount = count
         model.statusMessage = "Dossier de photos sélectionné : \(count) images"
     }
 
@@ -148,9 +149,9 @@ struct CaptureStepView: View {
                 try FileManager.default.copyItem(at: source, to: destination)
                 copied += 1
             }
-            pendingVideoURL = nil
+            model.pendingVideoURL = nil
             model.inputFolderURL = outputDirectory
-            extractedCount = copied
+            model.extractedCount = copied
             model.statusMessage = "\(copied) images importées"
         } catch {
             model.statusMessage = "Erreur : \(error.localizedDescription)"
@@ -160,8 +161,8 @@ struct CaptureStepView: View {
     private func extractKeyframes(from url: URL) {
         model.isProcessing = true
         let options = KeyframeExtractor.Options(
-            targetFrameCount: maxFrameCount,
-            framesPerSecond: automaticFrameRate ? nil : framesPerSecond
+            targetFrameCount: model.maxFrameCount,
+            framesPerSecond: model.automaticFrameRate ? nil : model.framesPerSecond
         )
         Task { @MainActor in
             let scoped = url.startAccessingSecurityScopedResource()
@@ -176,7 +177,7 @@ struct CaptureStepView: View {
                     options: options
                 )
                 model.inputFolderURL = outputDirectory
-                extractedCount = urls.count
+                model.extractedCount = urls.count
                 model.statusMessage = "\(urls.count) images clés extraites"
             } catch {
                 model.statusMessage = "Erreur : \(error.localizedDescription)"
@@ -188,7 +189,6 @@ struct CaptureStepView: View {
 
 struct PhotogrammetryStepView: View {
     @Bindable var model: AppModel
-    @State private var progress: Double = 0
     @State private var showFolderPicker = false
     @State private var runTask: Task<Void, Never>?
 
@@ -205,7 +205,13 @@ struct PhotogrammetryStepView: View {
                 Button("Choisir un dossier d'images…") { showFolderPicker = true }
                     .disabled(model.isProcessing)
                 if let folder = model.inputFolderURL {
-                    Label(folder.lastPathComponent, systemImage: "folder")
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([folder])
+                    } label: {
+                        Label(folder.lastPathComponent, systemImage: "folder")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ouvrir dans le Finder")
                 }
             }
 
@@ -223,7 +229,7 @@ struct PhotogrammetryStepView: View {
             }
 
             if model.isProcessing {
-                ProgressView(value: progress)
+                ProgressView(value: model.photogrammetryProgress)
                 Text("Reconstruction en cours…").foregroundStyle(.secondary)
             }
 
@@ -246,6 +252,7 @@ struct PhotogrammetryStepView: View {
     private func start() {
         guard let input = model.inputFolderURL else { return }
         model.isProcessing = true
+        model.photogrammetryProgress = 0
         runTask = Task { @MainActor in
             let scoped = input.startAccessingSecurityScopedResource()
             defer { if scoped { input.stopAccessingSecurityScopedResource() } }
@@ -263,7 +270,7 @@ struct PhotogrammetryStepView: View {
             for await event in stream {
                 switch event.kind {
                 case .progress(let fraction):
-                    progress = fraction
+                    model.photogrammetryProgress = fraction
                 case .completedModel(let url):
                     model.modelURL = url
                     model.loadMesh(from: url)
@@ -291,6 +298,14 @@ struct MeshStepView: View {
                         + "et bouche les trous manquants."
                 )
                 .foregroundStyle(.secondary)
+            } else if let modelURL = model.modelURL {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Le maillage n'a pas pu être chargé depuis le modèle reconstruit.")
+                        .foregroundStyle(.secondary)
+                    Button("Réessayer le chargement du maillage") {
+                        model.loadMesh(from: modelURL)
+                    }
+                }
             } else {
                 Text("Lancez d'abord la photogrammétrie (étape 2).")
                     .foregroundStyle(.secondary)

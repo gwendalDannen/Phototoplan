@@ -13,26 +13,36 @@ public enum USDZMeshImporter {
             guard let mesh = asset.object(at: objectIndex) as? MDLMesh else { continue }
 
             let descriptor = mesh.vertexDescriptor
-            guard let positionAttribute = descriptor.attributes
-                .compactMap({ $0 as? MDLVertexAttribute })
-                .first(where: { $0.name == MDLVertexAttributePosition }),
-                  positionAttribute.format == .float3,
-                  positionAttribute.bufferIndex < mesh.vertexBuffers.count,
-                  let vertexBuffer = mesh.vertexBuffers[positionAttribute.bufferIndex] as? MDLMeshBufferData,
-                  let layout = descriptor.layouts[positionAttribute.bufferIndex] as? MDLVertexBufferLayout
-            else { continue }
+            let attributes = descriptor.attributes.compactMap { $0 as? MDLVertexAttribute }
+            let positionAttribute = attributes.first {
+                $0.name.caseInsensitiveCompare(MDLVertexAttributePosition) == .orderedSame
+            }
 
-            let stride = Int(layout.stride)
-            let offset = positionAttribute.offset
+            let bufferIndex = positionAttribute?.bufferIndex ?? 0
+            let offset = positionAttribute?.offset ?? 0
+            guard bufferIndex < mesh.vertexBuffers.count,
+                  let vertexBuffer = mesh.vertexBuffers[bufferIndex] else { continue }
+
+            let layout = descriptor.layouts[bufferIndex] as? MDLVertexBufferLayout
+            var stride = Int(layout?.stride ?? 0)
+            if stride < MemoryLayout<SIMD3<Float>>.size {
+                stride = MemoryLayout<SIMD3<Float>>.size
+            }
+
+            let vertexCount = Int(mesh.vertexCount)
+            guard vertexCount > 0 else { continue }
+
+            let vertexData = data(from: vertexBuffer)
+            guard vertexData.count >= offset + MemoryLayout<SIMD3<Float>>.size else { continue }
+
             let baseIndex = UInt32(positions.count)
-            let vertexData = vertexBuffer.data
-            let vertexCount = mesh.vertexCount
-
             let bufferPositions = vertexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> [SIMD3<Float>] in
                 var result: [SIMD3<Float>] = []
                 result.reserveCapacity(vertexCount)
                 for i in 0..<vertexCount {
-                    let point = raw.loadUnaligned(fromByteOffset: offset + i * stride, as: SIMD3<Float>.self)
+                    let byteOffset = offset + i * stride
+                    guard byteOffset + MemoryLayout<SIMD3<Float>>.size <= vertexData.count else { break }
+                    let point = raw.loadUnaligned(fromByteOffset: byteOffset, as: SIMD3<Float>.self)
                     result.append(point)
                 }
                 return result
@@ -41,14 +51,14 @@ public enum USDZMeshImporter {
 
             for case let submesh as MDLSubmesh in (mesh.submeshes ?? []) {
                 let indexCount = submesh.indexCount
-                guard let indexBuffer = submesh.indexBuffer as? MDLMeshBufferData else { continue }
-                let indexData = indexBuffer.data
+                guard indexCount >= 3 else { continue }
+                let indexData = data(from: submesh.indexBuffer)
                 switch submesh.indexType {
                 case .uInt32:
                     indexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
                         appendTriangles(
                             from: raw.assumingMemoryBound(to: UInt32.self),
-                            count: indexCount,
+                            count: min(indexCount, indexData.count / MemoryLayout<UInt32>.size),
                             offset: baseIndex,
                             into: &triangles
                         )
@@ -57,7 +67,7 @@ public enum USDZMeshImporter {
                     indexData.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
                         appendTriangles(
                             from: raw.assumingMemoryBound(to: UInt16.self),
-                            count: indexCount,
+                            count: min(indexCount, indexData.count / MemoryLayout<UInt16>.size),
                             offset: baseIndex,
                             into: &triangles
                         )
@@ -72,6 +82,11 @@ public enum USDZMeshImporter {
 
         guard !triangles.isEmpty else { throw MeshError.emptyMesh }
         return TriangleMesh(positions: positions, triangles: triangles)
+    }
+
+    private static func data(from buffer: MDLMeshBuffer) -> Data {
+        let map = buffer.map()
+        return Data(bytes: map.bytes, count: buffer.length)
     }
 
     private static func appendTriangles<Scalar: FixedWidthInteger>(

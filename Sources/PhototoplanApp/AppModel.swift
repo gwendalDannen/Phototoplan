@@ -79,6 +79,13 @@ final class AppModel {
     var statusMessage = "Prêt"
     var isProcessing = false
 
+    var pendingVideoURL: URL?
+    var automaticFrameRate = true
+    var framesPerSecond = 2.0
+    var maxFrameCount = 240
+    var extractedCount: Int?
+    var photogrammetryProgress = 0.0
+
     var canExport: Bool { lineSet != nil }
 
     func isStepDone(_ step: Step) -> Bool {
