@@ -38,18 +38,15 @@ public enum HoleFiller {
                 var advanced = false
                 for candidate in candidates {
                     let candidateKey = EdgeKey(tail, candidate)
+                    if visited.contains(candidateKey) { continue }
+                    visited.insert(candidateKey)
                     if candidate == loop[0] {
-                        visited.insert(candidateKey)
                         loopClosed = true
-                        advanced = true
-                        break
-                    }
-                    if !visited.contains(candidateKey) {
-                        visited.insert(candidateKey)
+                    } else {
                         loop.append(candidate)
-                        advanced = true
-                        break
                     }
+                    advanced = true
+                    break
                 }
                 if loopClosed || !advanced { break }
             }
