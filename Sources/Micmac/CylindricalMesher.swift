@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import HullGeometry
 
 public enum CylindricalMesher {
@@ -29,11 +30,18 @@ public enum CylindricalMesher {
             if norm < 1e-9 { break }
             axis = next / norm
         }
-        axis = axis.normalized()
+        let axisNorm = simd_length(axis)
+        if axisNorm > 0 {
+            axis = axis / axisNorm
+        }
 
         let reference = abs(axis.x) < 0.9 ? SIMD3<Float>(1, 0, 0) : SIMD3<Float>(0, 1, 0)
-        let u = axis.crossProduct(reference).normalized()
-        let w = axis.crossProduct(u).normalized()
+        let uRaw = axis.crossProduct(reference)
+        let uNorm = simd_length(uRaw)
+        let u = uNorm > 0 ? uRaw / uNorm : uRaw
+        let wRaw = axis.crossProduct(u)
+        let wNorm = simd_length(wRaw)
+        let w = wNorm > 0 ? wRaw / wNorm : wRaw
 
         var tMin = Float.greatestFiniteMagnitude
         var tMax = -Float.greatestFiniteMagnitude

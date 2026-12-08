@@ -95,7 +95,7 @@ public enum PlyImporter {
                 vertexCount: vertexCount
             ))
         case "binary_little_endian":
-            return PointCloud(positions: parseBinary(
+            return PointCloud(positions: try parseBinary(
                 data: data,
                 bodyStart: bodyStart,
                 vertexCount: vertexCount,
@@ -178,7 +178,7 @@ public enum PlyImporter {
         func read<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T {
             var value = T.zero
             withUnsafeMutableBytes(of: &value) { buffer in
-                data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<T>.size))
+                _ = data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<T>.size))
             }
             return value.littleEndian
         }
