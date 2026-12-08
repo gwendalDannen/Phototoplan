@@ -45,7 +45,7 @@ public actor ObjectCaptureService {
     public func run(
         input: URL,
         outputDirectory: URL,
-        configuration: ObjectCaptureConfiguration
+        configuration: ObjectCaptureConfiguration = .init()
     ) -> AsyncStream<ObjectCaptureEvent> {
         AsyncStream { continuation in
             let task = Task {
@@ -92,44 +92,3 @@ public actor ObjectCaptureService {
         }
     }
 }
-
-public extension ObjectCaptureService {
-    nonisolated func run(
-        input: URL,
-        outputDirectory: URL
-    ) -> AsyncStream<EngineEvent> {
-        AsyncStream { continuation in
-            let task = Task {
-                let stream = await run(
-                    input: input,
-                    outputDirectory: outputDirectory,
-                    configuration: defaultConfiguration
-                )
-                for await event in stream {
-                    continuation.yield(EngineEvent(from: event))
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-            }
-        }
-    }
-}
-
-private extension EngineEvent {
-    init(from event: ObjectCaptureEvent) {
-        switch event.kind {
-        case .progress(let fraction):
-            self.init(kind: .progress(fraction), message: event.message)
-        case .completedModel(let url):
-            self.init(kind: .completedModel(url), message: event.message)
-        case .failed(let message):
-            self.init(kind: .failed(message), message: message)
-        case .finished:
-            self.init(kind: .finished, message: event.message)
-        }
-    }
-}
-
-extension ObjectCaptureService: PhotogrammetryEngine {}
