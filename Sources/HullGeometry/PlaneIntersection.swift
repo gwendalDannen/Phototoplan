@@ -87,6 +87,7 @@ private func chain(segments: [(SIMD3<Float>, SIMD3<Float>)]) -> [Polyline] {
         used[start] = true
         var points = [segments[start].0, segments[start].1]
         var closed = endpointKeys[start].0 == endpointKeys[start].1
+        let startKey = endpointKeys[start].0
 
         var extended = true
         while extended && !closed {
@@ -96,12 +97,13 @@ private func chain(segments: [(SIMD3<Float>, SIMD3<Float>)]) -> [Polyline] {
                 for candidate in candidates where !used[candidate] {
                     used[candidate] = true
                     let (keyA, keyB) = endpointKeys[candidate]
-                    if keyA == tailKey {
-                        points.append(segments[candidate].1)
-                        if keyB == quantizedKey(points[0]) { closed = true }
+                    let (farKey, farPoint) = keyA == tailKey
+                        ? (keyB, segments[candidate].1)
+                        : (keyA, segments[candidate].0)
+                    if farKey == startKey {
+                        closed = true
                     } else {
-                        points.append(segments[candidate].0)
-                        if keyA == quantizedKey(points[0]) { closed = true }
+                        points.append(farPoint)
                     }
                     extended = true
                     break

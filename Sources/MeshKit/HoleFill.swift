@@ -31,12 +31,19 @@ public enum HoleFiller {
             visited.insert(startKey)
 
             var loop: [UInt32] = [edge.a, edge.b]
+            var loopClosed = false
             while loop.count < 10_000 {
                 let tail = loop[loop.count - 1]
                 guard let candidates = adjacency[tail] else { break }
                 var advanced = false
                 for candidate in candidates {
                     let candidateKey = EdgeKey(tail, candidate)
+                    if candidate == loop[0] {
+                        visited.insert(candidateKey)
+                        loopClosed = true
+                        advanced = true
+                        break
+                    }
                     if !visited.contains(candidateKey) {
                         visited.insert(candidateKey)
                         loop.append(candidate)
@@ -44,7 +51,7 @@ public enum HoleFiller {
                         break
                     }
                 }
-                if !advanced { break }
+                if loopClosed || !advanced { break }
             }
             guard loop.count >= 3 else { continue }
 
