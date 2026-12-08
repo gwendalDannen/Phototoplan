@@ -58,10 +58,9 @@ public actor ObjectCaptureService {
 
                     let session = try PhotogrammetrySession(input: input, configuration: sessionConfiguration)
                     let destination = outputDirectory.appendingPathComponent(configuration.outputFilename)
-                    try session.requestOutputs([
+                    try session.process(requests: [
                         .modelFile(url: destination, detail: detail, geometry: nil)
                     ])
-                    try session.process()
 
                     for try await output in session.outputs {
                         switch output {

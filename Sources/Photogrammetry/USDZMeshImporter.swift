@@ -62,7 +62,7 @@ public enum USDZMeshImporter {
                             into: &triangles
                         )
                     }
-                @unknown default:
+                case .invalid, .uInt8:
                     break
                 }
             }
@@ -73,7 +73,7 @@ public enum USDZMeshImporter {
     }
 
     private static func appendTriangles<Scalar: FixedWidthInteger>(
-        from indices: UnsafePointer<Scalar>,
+        from indices: UnsafeBufferPointer<Scalar>,
         count: Int,
         offset: UInt32,
         into triangles: inout [SIMD3<UInt32>]
