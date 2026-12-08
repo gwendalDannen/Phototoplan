@@ -4,6 +4,7 @@ import MeshKit
 import Fairing
 import Export
 import Photogrammetry
+import Micmac
 import Capture
 
 @Observable
@@ -56,12 +57,32 @@ final class AppModel {
         }
     }
 
+    enum EngineOption: String, CaseIterable, Identifiable {
+        case realityKit
+        case micmac
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .realityKit: return "RealityKit"
+            case .micmac: return "MicMac v2"
+            }
+        }
+    }
+
     var inputFolderURL: URL?
     var modelURL: URL?
     var mesh: TriangleMesh?
     var lineSet: HullLineSet?
     var fairedStations: [HullSection]?
     var captureQuality: CaptureQuality = .full
+    var engineOption: EngineOption = .realityKit
+    var micmacRunnerMode: MicmacConfiguration.RunnerMode = .docker
+    var micmacBinaryPath = "MMVII"
+    var micmacDockerImage = "ghcr.io/micmac-v2/mmvii"
+    var micmacPattern = ".*"
+    var micmacCommandsText = MicmacConfiguration.defaultPipeline.joined(separator: "\n")
     var lastExportURL: URL?
     var statusMessage = "Prêt"
     var isProcessing = false
@@ -97,6 +118,43 @@ final class AppModel {
         case .exportStep:
             if let last = lastExportURL { return last.lastPathComponent }
             return "Rien d'exporté"
+        }
+    }
+
+    func makeEngine() -> any PhotogrammetryEngine {
+        switch engineOption {
+        case .realityKit:
+            return ObjectCaptureService(
+                configuration: ObjectCaptureConfiguration(
+                    quality: captureQuality == .full ? .full : .medium
+                )
+            )
+        case .micmac:
+            return MicMacEngine(
+                configuration: MicmacConfiguration(
+                    runnerMode: micmacRunnerMode,
+                    binaryPath: micmacBinaryPath,
+                    dockerImage: micmacDockerImage,
+                    imagePattern: micmacPattern,
+                    commands: micmacCommandsText
+                        .split(separator: "\n")
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                )
+            )
+        }
+    }
+
+    func importPointCloud(from url: URL) {
+        do {
+            let cloud = try PlyImporter.load(from: url)
+            let mesher = CylindricalMesher.mesh(from: cloud)
+            mesh = mesher
+            modelURL = nil
+            statusMessage = "Nuage MicMac : \(cloud.positions.count) points → "
+                + "\(mesher.triangleCount) triangles (maille 2.5D approchée)"
+        } catch {
+            statusMessage = "Erreur d'import PLY : \(error.localizedDescription)"
         }
     }
 

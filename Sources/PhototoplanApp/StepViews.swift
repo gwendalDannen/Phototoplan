@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import HullGeometry
 import Capture
 import Photogrammetry
+import Micmac
 
 struct CaptureStepView: View {
     @Bindable var model: AppModel
@@ -73,47 +74,45 @@ struct CaptureStepView: View {
 struct PhotogrammetryStepView: View {
     @Bindable var model: AppModel
     @State private var progress: Double = 0
+    @State private var logLines: [String] = []
     @State private var showFolderPicker = false
     @State private var runTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Photogrammétrie").font(.title2).bold()
-            Text(
-                "RealityKit Object Capture reconstruit un modèle 3D texturé à partir des images. "
-                    + "Cette étape prend plusieurs minutes et consomme beaucoup de mémoire."
-            )
-            .foregroundStyle(.secondary)
-
-            HStack {
-                Button("Choisir un dossier d'images…") { showFolderPicker = true }
-                    .disabled(model.isProcessing)
-                if let folder = model.inputFolderURL {
-                    Label(folder.lastPathComponent, systemImage: "folder")
+            Picker("Moteur", selection: $model.engineOption) {
+                ForEach(AppModel.EngineOption.allCases) { option in
+                    Text(option.title).tag(option)
                 }
             }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 360)
 
-            HStack {
-                Picker("Qualité", selection: $model.captureQuality) {
-                    ForEach(AppModel.CaptureQuality.allCases) { quality in
-                        Text(quality.title).tag(quality)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
-                Button("Lancer la photogrammétrie") { start() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.inputFolderURL == nil || model.isProcessing)
+            switch model.engineOption {
+            case .realityKit:
+                realityKitControls
+            case .micmac:
+                MicmacSettingsView(model: model)
             }
 
             if model.isProcessing {
-                ProgressView(value: progress)
+                if model.engineOption == .realityKit {
+                    ProgressView(value: progress)
+                } else {
+                    ProgressView()
+                }
                 Text("Reconstruction en cours…").foregroundStyle(.secondary)
             }
 
             if let modelURL = model.modelURL {
                 MeshPreviewView(modelURL: modelURL)
                     .frame(maxHeight: .infinity)
+            } else if !logLines.isEmpty {
+                logConsole
+                    .frame(maxHeight: .infinity)
+            } else {
+                Spacer()
             }
 
             StatusFooterView(model: model)
@@ -127,35 +126,206 @@ struct PhotogrammetryStepView: View {
         .onDisappear { runTask?.cancel() }
     }
 
+    @ViewBuilder
+    private var realityKitControls: some View {
+        Text(
+            "RealityKit Object Capture reconstruit un modèle 3D texturé à partir des images. "
+                + "Cette étape prend plusieurs minutes et consomme beaucoup de mémoire."
+        )
+        .foregroundStyle(.secondary)
+        HStack {
+            Button("Choisir un dossier d'images…") { showFolderPicker = true }
+                .disabled(model.isProcessing)
+            if let folder = model.inputFolderURL {
+                Label(folder.lastPathComponent, systemImage: "folder")
+            }
+        }
+        HStack {
+            Picker("Qualité", selection: $model.captureQuality) {
+                ForEach(AppModel.CaptureQuality.allCases) { quality in
+                    Text(quality.title).tag(quality)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 280)
+            Button("Lancer la photogrammétrie") { start() }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.inputFolderURL == nil || model.isProcessing)
+        }
+    }
+
+    private var logConsole: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(logLines.indices, id: \.self) { index in
+                    Text(logLines[index])
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
     private func start() {
         guard let input = model.inputFolderURL else { return }
         model.isProcessing = true
+        progress = 0
         runTask = Task { @MainActor in
-            let service = ObjectCaptureService()
-            let outputDirectory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("PhototoplanOutput", isDirectory: true)
-            let configuration = ObjectCaptureConfiguration(
-                quality: model.captureQuality == .full ? .full : .medium
-            )
-            let stream = await service.run(
-                input: input,
-                outputDirectory: outputDirectory,
-                configuration: configuration
-            )
-            for await event in stream {
+            let outputDirectory = Self.outputDirectory()
+            let scoped = input.startAccessingSecurityScopedResource()
+            defer { if scoped { input.stopAccessingSecurityScopedResource() } }
+            let engine = model.makeEngine()
+            for await event in engine.run(input: input, outputDirectory: outputDirectory) {
                 switch event.kind {
                 case .progress(let fraction):
                     progress = fraction
+                case .log(let line):
+                    appendLog(line)
                 case .completedModel(let url):
                     model.modelURL = url
                     model.loadMesh(from: url)
+                case .completedPointCloud(let url):
+                    model.importPointCloud(from: url)
                 case .failed(let message):
                     model.statusMessage = "Échec : \(message)"
+                    appendLog("ERREUR : \(message)")
                 case .finished:
                     break
                 }
             }
             model.isProcessing = false
+        }
+    }
+
+    private func appendLog(_ line: String) {
+        logLines.append(line)
+        if logLines.count > 40 {
+            logLines.removeFirst(logLines.count - 40)
+        }
+    }
+
+    private static func outputDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("PhototoplanOutput", isDirectory: true)
+    }
+}
+
+struct MicmacSettingsView: View {
+    @Bindable var model: AppModel
+    @State private var showFolderPicker = false
+    @State private var logLines: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(
+                "MicMac v2 (MMVII) s'exécute en ligne de commande et produit un nuage de points PLY, "
+                    + "ensuite maillé automatiquement en 2.5D approchée par Phototoplan."
+            )
+            .foregroundStyle(.secondary)
+            HStack {
+                Button("Choisir un dossier d'images…") { showFolderPicker = true }
+                    .disabled(model.isProcessing)
+                if let folder = model.inputFolderURL {
+                    Label(folder.lastPathComponent, systemImage: "folder")
+                }
+            }
+            Picker("Exécution", selection: $model.micmacRunnerMode) {
+                ForEach(MicmacConfiguration.RunnerMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 320)
+            switch model.micmacRunnerMode {
+            case .localBinary:
+                LabeledContent("Binaire MMVII") {
+                    TextField("MMVII", text: $model.micmacBinaryPath)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 280)
+                }
+            case .docker:
+                LabeledContent("Image Docker") {
+                    TextField("ghcr.io/micmac-v2/mmvii", text: $model.micmacDockerImage)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 280)
+                }
+            }
+            LabeledContent("Motif d'images") {
+                TextField(".*", text: $model.micmacPattern)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 280)
+            }
+            LabeledContent("Pipeline") {
+                TextEditor(text: $model.micmacCommandsText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(width: 420, height: 84)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.secondary.opacity(0.3))
+                    )
+            }
+            Button("Lancer MicMac") { start() }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.inputFolderURL == nil || model.isProcessing)
+            if !logLines.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(logLines.indices, id: \.self) { index in
+                            Text(logLines[index])
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .frame(maxHeight: 140)
+            }
+            Text(
+                "MMVII doit être installé (binaire local ou Docker). La chaîne recommandée est "
+                    + "ImageMetadata → OriPoseEstimRelAllPairs → OriBundleAdj ; le maillage dense reste "
+                    + "en chantier chez l'IGN, d'où la maille 2.5D approchée."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                model.inputFolderURL = url
+            }
+        }
+    }
+
+    private func start() {
+        guard let input = model.inputFolderURL else { return }
+        model.isProcessing = true
+        Task { @MainActor in
+            let scoped = input.startAccessingSecurityScopedResource()
+            defer { if scoped { input.stopAccessingSecurityScopedResource() } }
+            let outputDirectory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("PhototoplanOutput", isDirectory: true)
+            let engine = model.makeEngine()
+            for await event in engine.run(input: input, outputDirectory: outputDirectory) {
+                switch event.kind {
+                case .log(let line):
+                    appendLog(line)
+                case .completedPointCloud(let url):
+                    model.importPointCloud(from: url)
+                case .failed(let message):
+                    appendLog("ERREUR : \(message)")
+                    model.statusMessage = "Échec : \(message)"
+                default:
+                    break
+                }
+            }
+            model.isProcessing = false
+        }
+    }
+
+    private func appendLog(_ line: String) {
+        logLines.append(line)
+        if logLines.count > 40 {
+            logLines.removeFirst(logLines.count - 40)
         }
     }
 }
