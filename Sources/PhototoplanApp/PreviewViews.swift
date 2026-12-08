@@ -8,7 +8,7 @@ struct MeshPreviewView: View {
 
     var body: some View {
         RealityView { content in
-            guard let modelURL, let entity = try? ModelEntity(contentsOf: modelURL) else { return }
+            guard let modelURL, let entity = try? await ModelEntity(contentsOf: modelURL) else { return }
             let bounds = entity.visualBounds(relativeTo: nil)
             let maxDimension = max(bounds.extents.x, bounds.extents.y, bounds.extents.z)
             if maxDimension > 0 {

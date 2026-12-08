@@ -397,7 +397,7 @@ enum SavePanelHelper {
     static func run(nameExtension: String) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: nameExtension) ?? .data]
-        panel.nameFieldExtension = nameExtension
+        panel.nameFieldStringValue = "phototoplan"
         return panel.runModal() == .OK ? panel.url : nil
     }
 }

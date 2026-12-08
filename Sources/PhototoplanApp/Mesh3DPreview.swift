@@ -15,7 +15,7 @@ struct TriangleMeshPreviewView: View {
             content.add(entity)
 
             let light = DirectionalLight()
-            light.light?.intensity = 1000
+            light.light.intensity = 1000
             light.look(at: .zero, from: SIMD3(2, 3, 4), relativeTo: nil)
             content.add(light)
         } update: { _ in }

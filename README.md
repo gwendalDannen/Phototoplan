@@ -34,7 +34,7 @@ Photos/Vidéo ──▶ Photogrammétrie (RealityKit Object Capture) ──▶ M
 
 ## Prérequis
 
-- macOS 14+
+- macOS 15+
 - Xcode 15+ (outils Swift 5.9)
 - Apple Silicon recommandé : Object Capture en qualité `.full` l'exige pour de meilleurs résultats
 
