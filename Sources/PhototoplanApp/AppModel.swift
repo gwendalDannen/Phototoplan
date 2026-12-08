@@ -74,7 +74,7 @@ final class AppModel {
     var mesh: TriangleMesh?
     var lineSet: HullLineSet?
     var fairedStations: [HullSection]?
-    var captureQuality: CaptureQuality = .full
+    var captureQuality: CaptureQuality = .medium
     var lastExportURL: URL?
     var statusMessage = "Prêt"
     var isProcessing = false

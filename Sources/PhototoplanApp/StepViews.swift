@@ -223,6 +223,12 @@ struct PhotogrammetryStepView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 360)
+                if model.captureQuality == .full
+                    && ProcessInfo.processInfo.physicalMemory < 14 * 1024 * 1024 * 1024 {
+                    Label("Qualité Complète : 16 Go de RAM recommandés, risque d'échec sur cette machine", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 Button("Lancer la photogrammétrie") { start() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.inputFolderURL == nil || model.isProcessing)
