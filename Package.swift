@@ -5,7 +5,7 @@ let package = Package(
     name: "Phototoplan",
     defaultLocalization: "fr",
     platforms: [
-        .macOS(.v15)
+        .macOS("15.0")
     ],
     products: [
         .library(name: "HullGeometry", targets: ["HullGeometry"]),
