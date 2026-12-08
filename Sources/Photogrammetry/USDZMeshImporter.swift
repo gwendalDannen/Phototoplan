@@ -20,8 +20,8 @@ public enum USDZMeshImporter {
 
             let bufferIndex = positionAttribute?.bufferIndex ?? 0
             let offset = positionAttribute?.offset ?? 0
-            guard bufferIndex < mesh.vertexBuffers.count,
-                  let vertexBuffer = mesh.vertexBuffers[bufferIndex] else { continue }
+            guard bufferIndex < mesh.vertexBuffers.count else { continue }
+            let vertexBuffer = mesh.vertexBuffers[bufferIndex]
 
             let layout = descriptor.layouts[bufferIndex] as? MDLVertexBufferLayout
             var stride = Int(layout?.stride ?? 0)
