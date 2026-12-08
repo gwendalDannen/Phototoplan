@@ -10,40 +10,12 @@ struct CaptureStepView: View {
     @Bindable var model: AppModel
     @State private var showVideoPicker = false
     @State private var showPhotoPicker = false
+    @State private var showImageFilesPicker = false
     @State private var pendingVideoURL: URL?
-    @State private var frameRate: FrameRateOption = .automatic
+    @State private var automaticFrameRate = true
+    @State private var framesPerSecond = 2.0
     @State private var maxFrameCount = 240
     @State private var extractedCount: Int?
-
-    enum FrameRateOption: String, CaseIterable, Identifiable {
-        case automatic
-        case half
-        case one
-        case two
-        case four
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .automatic: return "Automatique"
-            case .half: return "0,5 im/s"
-            case .one: return "1 im/s"
-            case .two: return "2 im/s"
-            case .four: return "4 im/s"
-            }
-        }
-
-        var framesPerSecond: Double? {
-            switch self {
-            case .automatic: return nil
-            case .half: return 0.5
-            case .one: return 1
-            case .two: return 2
-            case .four: return 4
-            }
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -62,6 +34,8 @@ struct CaptureStepView: View {
                     .disabled(model.isProcessing)
                 Button("Importer un dossier de photos…") { showPhotoPicker = true }
                     .disabled(model.isProcessing)
+                Button("Importer des images…") { showImageFilesPicker = true }
+                    .disabled(model.isProcessing)
                 if let folder = model.inputFolderURL {
                     Label(folder.lastPathComponent, systemImage: "folder")
                 }
@@ -70,27 +44,29 @@ struct CaptureStepView: View {
             if let video = pendingVideoURL {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Vidéo : \(video.lastPathComponent)", systemImage: "film")
-                    HStack {
-                        Picker("Images par seconde", selection: $frameRate) {
-                            ForEach(FrameRateOption.allCases) { option in
-                                Text(option.title).tag(option)
-                            }
+                    Toggle("Cadence automatique", isOn: $automaticFrameRate)
+                    if automaticFrameRate {
+                        Text("Extraction automatique des images les plus nettes et variées.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        HStack {
+                            Text("Images par seconde :")
+                            Slider(value: $framesPerSecond, in: 0.1...10, step: 0.1)
+                            Text("\(String(format: "%.1f", framesPerSecond)) im/s")
+                                .monospacedDigit()
+                                .frame(width: 70, alignment: .trailing)
                         }
-                        .frame(maxWidth: 300)
-                        Stepper(
-                            "Maximum : \(maxFrameCount) images",
-                            value: $maxFrameCount,
-                            in: 20...600,
-                            step: 20
-                        )
+                        Text("Une image toutes les \(String(format: "%g", 1 / framesPerSecond)) s le long de la vidéo.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Text(
-                        frameRate == .automatic
-                            ? "Extraction automatique des images les plus nettes et variées."
-                            : "Une image toutes les \(String(format: "%g", 1 / (frameRate.framesPerSecond ?? 1))) s le long de la vidéo."
+                    Stepper(
+                        "Maximum : \(maxFrameCount) images",
+                        value: $maxFrameCount,
+                        in: 20...600,
+                        step: 20
                     )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                     Button("Extraire les images clés") {
                         extractKeyframes(from: video)
                     }
@@ -105,8 +81,16 @@ struct CaptureStepView: View {
                 ProgressView("Extraction des images clés…")
             }
             if let count = extractedCount {
-                Label("\(count) images prêtes pour la photogrammétrie", systemImage: "checkmark.circle")
-                    .foregroundStyle(.green)
+                HStack {
+                    Label("\(count) images prêtes pour la photogrammétrie", systemImage: "checkmark.circle")
+                        .foregroundStyle(.green)
+                    if let folder = model.inputFolderURL {
+                        Button("Ouvrir dans le Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([folder])
+                        }
+                        .buttonStyle(.link)
+                    }
+                }
             }
 
             Spacer()
@@ -121,6 +105,15 @@ struct CaptureStepView: View {
         .fileImporter(isPresented: $showPhotoPicker, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 importPhotoFolder(url)
+            }
+        }
+        .fileImporter(
+            isPresented: $showImageFilesPicker,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result {
+                importImageFiles(urls)
             }
         }
     }
@@ -139,11 +132,36 @@ struct CaptureStepView: View {
         model.statusMessage = "Dossier de photos sélectionné : \(count) images"
     }
 
+    private func importImageFiles(_ urls: [URL]) {
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PhototoplanFrames", isDirectory: true)
+        do {
+            try? FileManager.default.removeItem(at: outputDirectory)
+            try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+            var copied = 0
+            for (index, source) in urls.enumerated() {
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+                let ext = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
+                let destination = outputDirectory
+                    .appendingPathComponent(String(format: "photo_%04d.%@", index, ext))
+                try FileManager.default.copyItem(at: source, to: destination)
+                copied += 1
+            }
+            pendingVideoURL = nil
+            model.inputFolderURL = outputDirectory
+            extractedCount = copied
+            model.statusMessage = "\(copied) images importées"
+        } catch {
+            model.statusMessage = "Erreur : \(error.localizedDescription)"
+        }
+    }
+
     private func extractKeyframes(from url: URL) {
         model.isProcessing = true
         let options = KeyframeExtractor.Options(
             targetFrameCount: maxFrameCount,
-            framesPerSecond: frameRate.framesPerSecond
+            framesPerSecond: automaticFrameRate ? nil : framesPerSecond
         )
         Task { @MainActor in
             let scoped = url.startAccessingSecurityScopedResource()
@@ -482,9 +500,16 @@ struct ExportStepView: View {
                     .foregroundStyle(.secondary)
             }
             if let last = model.lastExportURL {
-                Label("Dernier export : \(last.lastPathComponent)", systemImage: "tray.full")
+                HStack {
+                    Label("Dernier export : \(last.lastPathComponent)", systemImage: "tray.full")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Ouvrir dans le Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([last])
+                    }
+                    .buttonStyle(.link)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             StatusFooterView(model: model)

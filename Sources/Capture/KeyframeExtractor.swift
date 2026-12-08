@@ -58,10 +58,8 @@ public enum KeyframeExtractor {
         let sampleTimes: [Double]
         if let fps = options.framesPerSecond, fps > 0 {
             let interval = 1.0 / fps
-            let count = max(1, min(
-                Int((totalSeconds / interval).rounded(.down)) + 1,
-                options.targetFrameCount * options.candidateMultiplier
-            ))
+            let cap = max(options.targetFrameCount * options.candidateMultiplier, 6000)
+            let count = max(1, min(Int((totalSeconds / interval).rounded(.down)) + 1, cap))
             sampleTimes = (0..<count).map { Double($0) * interval }
         } else {
             let candidateCount = options.targetFrameCount * options.candidateMultiplier
