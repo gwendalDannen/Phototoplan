@@ -7,5 +7,7 @@ struct PhototoplanApplication: App {
             ContentView()
                 .frame(minWidth: 1100, minHeight: 700)
         }
+        .windowToolbarStyle(.unified)
+        .defaultSize(width: 1240, height: 800)
     }
 }

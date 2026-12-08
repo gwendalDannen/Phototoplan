@@ -14,7 +14,7 @@ struct CaptureStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Acquisition").font(.title2).bold()
+            StepHeader(step: .capture, model: model)
             Text(
                 """
                 Pour un bon résultat : bateau immobile, lumière diffuse (jour couvert), \
@@ -24,23 +24,24 @@ struct CaptureStepView: View {
             )
             .foregroundStyle(.secondary)
 
-            HStack {
-                Button("Importer une vidéo…") { showVideoPicker = true }
-                    .disabled(model.isProcessing)
-                Button("Importer un dossier de photos…") { showPhotoPicker = true }
-                    .disabled(model.isProcessing)
-                Button("Importer des images…") { showImageFilesPicker = true }
-                    .disabled(model.isProcessing)
-                if let folder = model.inputFolderURL {
-                    Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([folder])
-                    } label: {
-                        Label(folder.lastPathComponent, systemImage: "folder")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Button("Importer une vidéo…") { showVideoPicker = true }
+                        .disabled(model.isProcessing)
+                    Button("Importer un dossier de photos…") { showPhotoPicker = true }
+                        .disabled(model.isProcessing)
+                    Button("Importer des images…") { showImageFilesPicker = true }
+                        .disabled(model.isProcessing)
+                    if let folder = model.inputFolderURL {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([folder])
+                        } label: {
+                            Label(folder.lastPathComponent, systemImage: "folder")
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ouvrir dans le Finder")
                     }
-                    .buttonStyle(.plain)
-                    .help("Ouvrir dans le Finder")
                 }
-            }
 
             if let video = model.pendingVideoURL {
                 VStack(alignment: .leading, spacing: 8) {
@@ -72,11 +73,12 @@ struct CaptureStepView: View {
                         extractKeyframes(from: video)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(model.isProcessing)
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.4)))
+                }
             }
+            .cardBackground()
 
             if model.isProcessing {
                 ProgressView("Extraction des images clés…")
@@ -97,7 +99,8 @@ struct CaptureStepView: View {
             Spacer()
             StatusFooterView(model: model)
         }
-        .padding()
+        .padding(24)
+        .tint(.blue)
         .fileImporter(isPresented: $showVideoPicker, allowedContentTypes: [.movie]) { result in
             if case .success(let url) = result {
                 model.pendingVideoURL = url
@@ -194,45 +197,49 @@ struct PhotogrammetryStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Photogrammétrie").font(.title2).bold()
+            StepHeader(step: .photogrammetry, model: model)
             Text(
                 "RealityKit Object Capture reconstruit un modèle 3D texturé à partir des images. "
                     + "Cette étape prend plusieurs minutes et consomme beaucoup de mémoire."
             )
             .foregroundStyle(.secondary)
 
-            HStack {
-                Button("Choisir un dossier d'images…") { showFolderPicker = true }
-                    .disabled(model.isProcessing)
-                if let folder = model.inputFolderURL {
-                    Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([folder])
-                    } label: {
-                        Label(folder.lastPathComponent, systemImage: "folder")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Button("Choisir un dossier d'images…") { showFolderPicker = true }
+                        .disabled(model.isProcessing)
+                    if let folder = model.inputFolderURL {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([folder])
+                        } label: {
+                            Label(folder.lastPathComponent, systemImage: "folder")
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ouvrir dans le Finder")
                     }
-                    .buttonStyle(.plain)
-                    .help("Ouvrir dans le Finder")
                 }
-            }
 
-            HStack {
-                Picker("Qualité", selection: $model.captureQuality) {
+                HStack {
+                    Picker("Qualité", selection: $model.captureQuality) {
                     ForEach(AppModel.CaptureQuality.allCases) { quality in
                         Text(quality.title).tag(quality)
                     }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 360)
+                    if model.captureQuality == .full
+                        && ProcessInfo.processInfo.physicalMemory < 14 * 1024 * 1024 * 1024 {
+                        Label("Qualité Complète : 16 Go de RAM recommandés, risque d'échec sur cette machine", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    Button("Lancer la photogrammétrie") { start() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(model.inputFolderURL == nil || model.isProcessing)
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 360)
-                if model.captureQuality == .full
-                    && ProcessInfo.processInfo.physicalMemory < 14 * 1024 * 1024 * 1024 {
-                    Label("Qualité Complète : 16 Go de RAM recommandés, risque d'échec sur cette machine", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Button("Lancer la photogrammétrie") { start() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.inputFolderURL == nil || model.isProcessing)
             }
+            .cardBackground()
 
             if model.isProcessing {
                 ProgressView(value: model.photogrammetryProgress)
@@ -246,7 +253,8 @@ struct PhotogrammetryStepView: View {
 
             StatusFooterView(model: model)
         }
-        .padding()
+        .padding(24)
+        .tint(.purple)
         .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.inputFolderURL = url
@@ -296,32 +304,37 @@ struct MeshStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Nettoyage du maillage").font(.title2).bold()
-            if let mesh = model.mesh {
-                Text("Triangles : \(mesh.triangleCount) · Sommets : \(mesh.vertexCount)")
-                Text(
-                    "Le nettoyage supprime les composantes parasites, débruite la surface "
-                        + "et bouche les trous manquants."
-                )
-                .foregroundStyle(.secondary)
-            } else if let modelURL = model.modelURL {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Le maillage n'a pas pu être chargé depuis le modèle reconstruit.")
-                        .foregroundStyle(.secondary)
-                    Button("Réessayer le chargement du maillage") {
-                        model.loadMesh(from: modelURL)
-                    }
-                }
-            } else {
-                Text("Lancez d'abord la photogrammétrie (étape 2).")
+            StepHeader(step: .mesh, model: model)
+            VStack(alignment: .leading, spacing: 12) {
+                if let mesh = model.mesh {
+                    Text("Triangles : \(mesh.triangleCount) · Sommets : \(mesh.vertexCount)")
+                        .font(.callout)
+                        .monospacedDigit()
+                    Text(
+                        "Le nettoyage supprime les composantes parasites, débruite la surface "
+                            + "et bouche les trous manquants."
+                    )
                     .foregroundStyle(.secondary)
+                } else if let modelURL = model.modelURL {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Le maillage n'a pas pu être chargé depuis le modèle reconstruit.")
+                            .foregroundStyle(.secondary)
+                        Button("Réessayer le chargement du maillage") {
+                            model.loadMesh(from: modelURL)
+                        }
+                    }
+                } else {
+                    Text("Lancez d'abord la photogrammétrie (étape 2).")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Nettoyer") { model.cleanMesh() }
+                        .disabled(model.mesh == nil || model.isProcessing)
+                    Button("Extraire les courbes navales") { model.extractLines() }
+                        .disabled(model.mesh == nil || model.isProcessing)
+                }
             }
-            HStack {
-                Button("Nettoyer") { model.cleanMesh() }
-                    .disabled(model.mesh == nil || model.isProcessing)
-                Button("Extraire les courbes navales") { model.extractLines() }
-                    .disabled(model.mesh == nil || model.isProcessing)
-            }
+            .cardBackground()
             if let lineSet = model.lineSet {
                 Label(
                     "Sections : \(lineSet.stations.count) · Lignes d'eau : \(lineSet.waterlines.count) "
@@ -338,7 +351,8 @@ struct MeshStepView: View {
             }
             StatusFooterView(model: model)
         }
-        .padding()
+        .padding(24)
+        .tint(.orange)
     }
 }
 
@@ -361,14 +375,17 @@ struct PlansStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Plans").font(.title2).bold()
-            Picker("Famille", selection: $selectedKind) {
-                ForEach(HullSection.Kind.allCases) { kind in
-                    Text(kind.title).tag(kind)
+            StepHeader(step: .plans, model: model)
+            HStack {
+                Picker("Famille", selection: $selectedKind) {
+                    ForEach(HullSection.Kind.allCases) { kind in
+                        Text(kind.title).tag(kind)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 420)
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 420)
+            .cardBackground()
             if sections.isEmpty {
                 Text("Aucune courbe : lancez l'extraction (étape 3).")
                     .foregroundStyle(.secondary)
@@ -415,7 +432,8 @@ struct PlansStepView: View {
             }
             StatusFooterView(model: model)
         }
-        .padding()
+        .padding(24)
+        .tint(.indigo)
     }
 
     private var legend: some View {
@@ -439,26 +457,33 @@ struct FairingStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Lissage du plan").font(.title2).bold()
+            StepHeader(step: .fairing, model: model)
             Text(
                 "Le lissage multi-sections aligne le paramétrage de toutes les sections puis "
                     + "lisse les coefficients le long de la coque : le plan devient « fair »."
             )
             .foregroundStyle(.secondary)
-            HStack {
-                Text(String(format: "Force : %.2f", lambda))
-                    .frame(width: 110, alignment: .leading)
-                Slider(value: $lambda, in: 0...1)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(String(format: "Force : %.2f", lambda))
+                        .frame(width: 110, alignment: .leading)
+                        .monospacedDigit()
+                    Slider(value: $lambda, in: 0...1)
+                }
+                HStack {
+                    Text("Passes : \(Int(passes))")
+                        .frame(width: 110, alignment: .leading)
+                        .monospacedDigit()
+                    Slider(value: $passes, in: 1...10)
+                }
+                Button("Appliquer le lissage") {
+                    model.applyFairing(lambda: lambda, passes: Int(passes))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled((model.lineSet?.stations.isEmpty ?? true) || model.isProcessing)
             }
-            HStack {
-                Text("Passes : \(Int(passes))")
-                    .frame(width: 110, alignment: .leading)
-                Slider(value: $passes, in: 1...10)
-            }
-            Button("Appliquer le lissage") {
-                model.applyFairing(lambda: lambda, passes: Int(passes))
-            }
-            .disabled((model.lineSet?.stations.isEmpty ?? true) || model.isProcessing)
+            .cardBackground()
             if let faired = model.fairedStations, !faired.isEmpty {
                 PlanCanvasView(
                     sections: faired,
@@ -473,7 +498,8 @@ struct FairingStepView: View {
             }
             StatusFooterView(model: model)
         }
-        .padding()
+        .padding(24)
+        .tint(.pink)
     }
 }
 
@@ -482,44 +508,49 @@ struct ExportStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Export").font(.title2).bold()
+            StepHeader(step: .exportStep, model: model)
             Text(
                 "Le DXF s'ouvre dans toute CAO, Rhino inclus ; le CSV contient le tableau de cotes. "
                     + "Rhino importe aussi directement le maillage OBJ (Fichier > Importer)."
             )
             .foregroundStyle(.secondary)
-            HStack {
-                Button("Exporter en DXF…") {
-                    if let url = SavePanelHelper.run(nameExtension: "dxf") {
-                        try? model.exportDXF(to: url)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Button("Exporter en DXF…") {
+                        if let url = SavePanelHelper.run(nameExtension: "dxf") {
+                            try? model.exportDXF(to: url)
+                        }
                     }
-                }
-                .disabled(!model.canExport)
-                Button("Exporter le tableau de cotes (CSV)…") {
-                    if let url = SavePanelHelper.run(nameExtension: "csv") {
-                        try? model.exportCSV(to: url)
+                    .disabled(!model.canExport)
+                    Button("Exporter le tableau de cotes (CSV)…") {
+                        if let url = SavePanelHelper.run(nameExtension: "csv") {
+                            try? model.exportCSV(to: url)
+                        }
                     }
-                }
-                .disabled(!model.canExport)
-                Button("Exporter le maillage (OBJ)…") {
-                    if let url = SavePanelHelper.run(nameExtension: "obj") {
-                        try? model.exportOBJ(to: url)
+                    .disabled(!model.canExport)
+                    Button("Exporter le maillage (OBJ)…") {
+                        if let url = SavePanelHelper.run(nameExtension: "obj") {
+                            try? model.exportOBJ(to: url)
+                        }
                     }
+                    .disabled(model.mesh == nil)
                 }
-                .disabled(model.mesh == nil)
+                Divider()
+                HStack {
+                    Button("Enregistrer le projet…") {
+                        if let url = OpenPanelHelper.directory() {
+                            model.saveProject(to: url)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(model.inputFolderURL == nil && model.mesh == nil)
+                    Text("Images, modèle USDZ, maillage OBJ, plans DXF, cotes CSV et métadonnées dans un dossier.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Divider()
-            HStack {
-                Button("Enregistrer le projet…") {
-                    if let url = OpenPanelHelper.directory() {
-                        model.saveProject(to: url)
-                    }
-                }
-                .disabled(model.inputFolderURL == nil && model.mesh == nil)
-                Text("Images, modèle USDZ, maillage OBJ, plans DXF, cotes CSV et métadonnées dans un dossier.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .cardBackground()
             if let last = model.lastExportURL {
                 HStack {
                     Label("Dernier export : \(last.lastPathComponent)", systemImage: "tray.full")
@@ -535,22 +566,8 @@ struct ExportStepView: View {
             Spacer()
             StatusFooterView(model: model)
         }
-        .padding()
-    }
-}
-
-struct StatusFooterView: View {
-    let model: AppModel
-
-    var body: some View {
-        HStack {
-            if model.isProcessing {
-                ProgressView().controlSize(.small)
-            }
-            Text(model.statusMessage)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        .padding(24)
+        .tint(.mint)
     }
 }
 

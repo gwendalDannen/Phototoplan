@@ -40,6 +40,28 @@ final class AppModel {
             case .exportStep: return "square.and.arrow.up"
             }
         }
+
+        var name: String {
+            switch self {
+            case .capture: return "Capture"
+            case .photogrammetry: return "Photogrammétrie"
+            case .mesh: return "Nettoyage mesh"
+            case .plans: return "Plans"
+            case .fairing: return "Lissage"
+            case .exportStep: return "Export"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .capture: return .blue
+            case .photogrammetry: return .purple
+            case .mesh: return .orange
+            case .plans: return .indigo
+            case .fairing: return .pink
+            case .exportStep: return .mint
+            }
+        }
     }
 
     enum CaptureQuality: String, CaseIterable, Identifiable {
